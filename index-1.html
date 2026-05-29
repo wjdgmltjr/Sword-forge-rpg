@@ -1,0 +1,2652 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚔️ 대장간의 도박 - 무기 강화 RPG</title>
+<style>
+/* ============================================================
+   전역 CSS 변수 & 리셋
+   ============================================================ */
+:root {
+  --bg-dark: #0a0a0f;
+  --bg-panel: #111118;
+  --bg-card: #1a1a24;
+  --bg-border: #2a2a3a;
+  --gold: #f0c040;
+  --gold-dark: #c09020;
+  --red: #e04040;
+  --green: #40e080;
+  --blue: #4080e0;
+  --purple: #a040e0;
+  --cyan: #40d0e0;
+  --white: #e0e0e0;
+  --gray: #606070;
+  --pixel: 'Courier New', monospace;
+  --common: #aaaaaa;
+  --rare: #4488ff;
+  --epic: #aa44ff;
+  --legendary: #ffaa00;
+  --mythic: #ff2244;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%; height: 100%;
+  background: var(--bg-dark);
+  color: var(--white);
+  font-family: 'Courier New', monospace;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ============================================================
+   CRT 스캔라인 오버레이
+   ============================================================ */
+#crt-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none; z-index: 9999;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0,0,0,0) 0px,
+    rgba(0,0,0,0) 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+}
+#crt-vignette {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none; z-index: 9998;
+  background: radial-gradient(ellipse at center,
+    rgba(0,0,0,0) 60%,
+    rgba(0,0,0,0.6) 100%
+  );
+}
+
+/* ============================================================
+   배경 파티클 캔버스
+   ============================================================ */
+#bg-canvas {
+  position: fixed; top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 0; pointer-events: none;
+}
+
+/* ============================================================
+   메인 레이아웃
+   ============================================================ */
+#game-root {
+  position: relative; z-index: 1;
+  width: 100%; height: 100vh;
+  display: grid;
+  grid-template-rows: 56px 1fr 72px;
+  grid-template-columns: 1fr 280px;
+  gap: 0;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 8px;
+  gap: 8px;
+}
+
+/* ============================================================
+   상단 HUD
+   ============================================================ */
+#top-hud {
+  grid-column: 1 / 3;
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--bg-panel);
+  border: 2px solid var(--bg-border);
+  padding: 0 16px;
+  position: relative;
+  box-shadow: 0 0 16px rgba(240,192,64,0.1);
+}
+#top-hud::before {
+  content: ''; position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+.hud-title {
+  font-size: 18px; font-weight: bold;
+  color: var(--gold);
+  text-shadow: 0 0 12px var(--gold);
+  letter-spacing: 2px;
+  animation: titlePulse 3s ease-in-out infinite;
+}
+@keyframes titlePulse {
+  0%,100% { text-shadow: 0 0 12px var(--gold); }
+  50% { text-shadow: 0 0 24px var(--gold), 0 0 48px rgba(240,192,64,0.4); }
+}
+.hud-stats {
+  display: flex; gap: 24px; align-items: center;
+}
+.hud-stat {
+  display: flex; flex-direction: column; align-items: center;
+  font-size: 11px; color: var(--gray);
+}
+.hud-stat-val {
+  font-size: 16px; font-weight: bold;
+  color: var(--gold);
+}
+#hud-sound-btn {
+  background: none; border: 1px solid var(--bg-border);
+  color: var(--gray); padding: 4px 10px;
+  cursor: pointer; font-family: var(--pixel);
+  font-size: 14px; transition: all 0.2s;
+}
+#hud-sound-btn:hover { border-color: var(--gold); color: var(--gold); }
+
+/* ============================================================
+   중앙 패널 (무기 표시 + 버튼들)
+   ============================================================ */
+#main-panel {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex; flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+/* 무기 표시 카드 */
+#weapon-card {
+  background: var(--bg-card);
+  border: 2px solid var(--bg-border);
+  padding: 16px;
+  display: flex; flex-direction: column; align-items: center;
+  position: relative; overflow: hidden;
+  flex: 1;
+  transition: border-color 0.3s;
+}
+#weapon-card.rarity-common { border-color: var(--common); }
+#weapon-card.rarity-rare { border-color: var(--rare); box-shadow: 0 0 12px rgba(68,136,255,0.2); }
+#weapon-card.rarity-epic { border-color: var(--epic); box-shadow: 0 0 12px rgba(170,68,255,0.2); }
+#weapon-card.rarity-legendary { border-color: var(--legendary); box-shadow: 0 0 20px rgba(255,170,0,0.3); }
+#weapon-card.rarity-mythic { border-color: var(--mythic); box-shadow: 0 0 24px rgba(255,34,68,0.4); }
+
+.weapon-rarity-badge {
+  position: absolute; top: 8px; left: 12px;
+  font-size: 10px; letter-spacing: 2px; font-weight: bold;
+}
+.weapon-enhance-badge {
+  position: absolute; top: 8px; right: 12px;
+  font-size: 22px; font-weight: bold;
+  color: var(--gold); text-shadow: 0 0 8px var(--gold);
+}
+#weapon-canvas-wrap {
+  width: 140px; height: 220px;
+  position: relative; margin: 20px 0 10px;
+  display: flex; align-items: center; justify-content: center;
+}
+#weapon-canvas {
+  image-rendering: pixelated;
+}
+#aura-canvas {
+  position: absolute; top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+}
+.weapon-name {
+  font-size: 20px; font-weight: bold;
+  text-align: center; margin-bottom: 4px;
+}
+.weapon-atk {
+  font-size: 13px; color: #ff8844;
+  margin-bottom: 8px;
+}
+.weapon-sell-price {
+  font-size: 12px; color: var(--gold);
+}
+#no-weapon-msg {
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  height: 100%; color: var(--gray);
+  font-size: 14px; gap: 8px;
+}
+#no-weapon-msg .big-icon { font-size: 48px; }
+
+/* ============================================================
+   하단 버튼 바
+   ============================================================ */
+#btn-bar {
+  grid-column: 1;
+  grid-row: 3;
+  display: flex; gap: 8px;
+}
+.game-btn {
+  flex: 1;
+  padding: 8px 4px;
+  border: 2px solid;
+  background: var(--bg-panel);
+  color: var(--white);
+  font-family: var(--pixel);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+  overflow: hidden;
+  letter-spacing: 0.5px;
+}
+.game-btn::after {
+  content: '';
+  position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+  background: rgba(255,255,255,0.05);
+  transition: left 0.2s;
+}
+.game-btn:hover::after { left: 0; }
+.game-btn:active { transform: scale(0.96); }
+.game-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.btn-gacha { border-color: var(--purple); color: var(--purple); }
+.btn-gacha:hover { background: rgba(160,64,224,0.15); box-shadow: 0 0 12px rgba(160,64,224,0.3); }
+.btn-enhance { border-color: var(--gold); color: var(--gold); }
+.btn-enhance:hover { background: rgba(240,192,64,0.15); box-shadow: 0 0 12px rgba(240,192,64,0.3); }
+.btn-sell { border-color: var(--green); color: var(--green); }
+.btn-sell:hover { background: rgba(64,224,128,0.15); box-shadow: 0 0 12px rgba(64,224,128,0.3); }
+.btn-hunt { border-color: var(--red); color: var(--red); }
+.btn-hunt:hover { background: rgba(224,64,64,0.15); box-shadow: 0 0 12px rgba(224,64,64,0.3); }
+.btn-protect { border-color: var(--cyan); color: var(--cyan); }
+.btn-protect:hover { background: rgba(64,208,224,0.15); box-shadow: 0 0 12px rgba(64,208,224,0.3); }
+
+/* ============================================================
+   우측 로그 패널
+   ============================================================ */
+#log-panel {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  background: var(--bg-panel);
+  border: 2px solid var(--bg-border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+#log-title {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--bg-border);
+  font-size: 12px; color: var(--gray);
+  letter-spacing: 2px;
+}
+#log-list {
+  flex: 1; overflow-y: auto;
+  padding: 8px;
+  display: flex; flex-direction: column; gap: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-border) transparent;
+}
+#log-list::-webkit-scrollbar { width: 4px; }
+#log-list::-webkit-scrollbar-track { background: transparent; }
+#log-list::-webkit-scrollbar-thumb { background: var(--bg-border); }
+.log-entry {
+  font-size: 11px; padding: 4px 6px;
+  border-left: 2px solid var(--bg-border);
+  animation: logSlide 0.3s ease-out;
+  line-height: 1.5;
+}
+@keyframes logSlide {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.log-success { border-color: var(--green); color: var(--green); }
+.log-fail { border-color: var(--red); color: #ff8888; }
+.log-destroy { border-color: #ff0000; color: #ff4444; background: rgba(255,0,0,0.05); }
+.log-gold { border-color: var(--gold); color: var(--gold); }
+.log-info { border-color: var(--blue); color: #88aaff; }
+.log-hunt { border-color: var(--purple); color: #cc88ff; }
+.log-time { font-size: 9px; color: var(--gray); margin-top: 1px; }
+
+/* ============================================================
+   플래시 오버레이 (강화 연출)
+   ============================================================ */
+#flash-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none; z-index: 500;
+  opacity: 0;
+}
+
+/* ============================================================
+   화면 흔들림 keyframe
+   ============================================================ */
+@keyframes shake {
+  0%,100% { transform: translateX(0); }
+  10% { transform: translateX(-8px) rotate(-0.5deg); }
+  20% { transform: translateX(8px) rotate(0.5deg); }
+  30% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  50% { transform: translateX(-4px); }
+  60% { transform: translateX(4px); }
+  70% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+@keyframes shakeHeavy {
+  0%,100% { transform: translate(0,0) rotate(0); }
+  10% { transform: translate(-12px,4px) rotate(-1deg); }
+  20% { transform: translate(12px,-4px) rotate(1deg); }
+  30% { transform: translate(-8px,8px) rotate(-0.5deg); }
+  40% { transform: translate(8px,-8px) rotate(0.5deg); }
+  50% { transform: translate(-6px,4px); }
+  60% { transform: translate(6px,-4px); }
+  70% { transform: translate(-4px,2px); }
+  80% { transform: translate(4px,-2px); }
+}
+.shake { animation: shake 0.5s ease-in-out; }
+.shake-heavy { animation: shakeHeavy 0.6s ease-in-out; }
+
+/* ============================================================
+   강화 진행 중 오버레이
+   ============================================================ */
+#enhance-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 200;
+  display: none;
+  align-items: center; justify-content: center;
+  flex-direction: column;
+  background: rgba(0,0,0,0.7);
+  gap: 20px;
+}
+#enhance-overlay.active { display: flex; }
+#enhance-status-text {
+  font-size: 28px; font-weight: bold;
+  color: var(--gold); letter-spacing: 4px;
+  text-shadow: 0 0 20px var(--gold);
+  animation: enhanceTextPulse 0.5s ease-in-out infinite alternate;
+}
+@keyframes enhanceTextPulse {
+  from { opacity: 0.6; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1.03); }
+}
+#enhance-bar-wrap {
+  width: 320px; height: 12px;
+  background: var(--bg-border);
+  position: relative; overflow: hidden;
+}
+#enhance-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold-dark), var(--gold));
+  width: 0%;
+  transition: width 0.05s linear;
+  box-shadow: 0 0 8px var(--gold);
+}
+
+/* ============================================================
+   결과 팝업
+   ============================================================ */
+#result-popup {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(0);
+  z-index: 300;
+  background: var(--bg-card);
+  border: 3px solid var(--bg-border);
+  padding: 32px 48px;
+  text-align: center;
+  transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+}
+#result-popup.show { transform: translate(-50%,-50%) scale(1); }
+#result-title {
+  font-size: 28px; font-weight: bold;
+  margin-bottom: 16px; letter-spacing: 4px;
+}
+#result-body { font-size: 14px; color: var(--gray); margin-bottom: 24px; }
+#result-close {
+  background: var(--bg-panel); border: 2px solid var(--gold);
+  color: var(--gold); padding: 8px 24px;
+  font-family: var(--pixel); font-size: 14px; cursor: pointer;
+  transition: all 0.2s;
+}
+#result-close:hover { background: rgba(240,192,64,0.2); }
+
+/* ============================================================
+   사냥 화면
+   ============================================================ */
+#hunt-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  z-index: 400; display: none;
+  align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.85);
+}
+#hunt-overlay.active { display: flex; }
+#hunt-arena {
+  width: 500px; max-width: 95vw;
+  background: var(--bg-card);
+  border: 2px solid var(--bg-border);
+  padding: 20px;
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+}
+#hunt-title { font-size: 16px; color: var(--gray); letter-spacing: 2px; }
+#hunt-canvas { image-rendering: pixelated; border: 1px solid var(--bg-border); }
+#hunt-log {
+  width: 100%; max-height: 100px; overflow-y: auto;
+  font-size: 11px; color: var(--gray); line-height: 1.8;
+  border-top: 1px solid var(--bg-border); padding-top: 8px;
+  scrollbar-width: thin;
+}
+#hunt-reward-display {
+  font-size: 14px; text-align: center;
+  min-height: 40px;
+}
+#hunt-close {
+  background: var(--bg-panel); border: 2px solid var(--red);
+  color: var(--red); padding: 8px 32px;
+  font-family: var(--pixel); font-size: 13px; cursor: pointer;
+  display: none;
+  transition: all 0.2s;
+}
+#hunt-close.visible { display: block; }
+#hunt-close:hover { background: rgba(224,64,64,0.15); }
+
+/* ============================================================
+   인벤토리 (작은 하단 섹션)
+   ============================================================ */
+#inventory-section {
+  display: none; /* 향후 확장용 */
+}
+
+/* ============================================================
+   버튼 비용 표시
+   ============================================================ */
+.btn-cost {
+  display: block; font-size: 10px; margin-top: 2px;
+  opacity: 0.7;
+}
+
+/* ============================================================
+   모바일 반응형
+   ============================================================ */
+@media (max-width: 700px) {
+  #game-root {
+    grid-template-columns: 1fr;
+    grid-template-rows: 48px 1fr 200px 64px;
+    padding: 4px; gap: 4px;
+    height: auto; min-height: 100vh; overflow-y: auto;
+  }
+  #log-panel {
+    grid-column: 1; grid-row: 3;
+    height: 200px;
+  }
+  #btn-bar { grid-row: 4; flex-wrap: wrap; }
+  .game-btn { min-width: 45%; }
+  html, body { overflow-y: auto; }
+}
+
+/* ============================================================
+   파티클 캔버스 효과용
+   ============================================================ */
+#particle-canvas {
+  position: fixed; top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none; z-index: 100;
+}
+
+/* 반짝임 효과 */
+@keyframes glowPulse {
+  0%,100% { filter: brightness(1) drop-shadow(0 0 4px currentColor); }
+  50% { filter: brightness(1.3) drop-shadow(0 0 12px currentColor); }
+}
+
+/* 보호권 개수 뱃지 */
+#protect-count-badge {
+  position: absolute; top: -4px; right: -4px;
+  background: var(--cyan); color: #000;
+  border-radius: 0; font-size: 9px;
+  padding: 1px 4px; font-weight: bold;
+  display: none;
+}
+</style>
+</head>
+<body>
+
+<!-- CRT 오버레이 -->
+<div id="crt-overlay"></div>
+<div id="crt-vignette"></div>
+
+<!-- 배경 파티클 캔버스 -->
+<canvas id="bg-canvas"></canvas>
+
+<!-- 파티클 효과 캔버스 (강화 연출용) -->
+<canvas id="particle-canvas"></canvas>
+
+<!-- 플래시 오버레이 -->
+<div id="flash-overlay"></div>
+
+<!-- ============================================================
+     메인 게임 UI
+     ============================================================ -->
+<div id="game-root">
+
+  <!-- 상단 HUD -->
+  <div id="top-hud">
+    <div class="hud-title">⚔ 대장간의 도박</div>
+    <div class="hud-stats">
+      <div class="hud-stat">
+        <span class="hud-stat-val" id="hud-gold">10,000</span>
+        <span>💰 골드</span>
+      </div>
+      <div class="hud-stat">
+        <span class="hud-stat-val" id="hud-best">+0</span>
+        <span>🏆 최고강화</span>
+      </div>
+      <div class="hud-stat">
+        <span class="hud-stat-val" id="hud-protect">0</span>
+        <span>🛡 보호권</span>
+      </div>
+    </div>
+    <button id="hud-sound-btn" onclick="toggleSound()">🔊 ON</button>
+  </div>
+
+  <!-- 중앙 메인 패널 -->
+  <div id="main-panel">
+    <!-- 무기 카드 -->
+    <div id="weapon-card" class="rarity-common">
+      <div class="weapon-rarity-badge" id="weapon-rarity-badge">-</div>
+      <div class="weapon-enhance-badge" id="weapon-enhance-badge"></div>
+
+      <div id="weapon-canvas-wrap">
+        <canvas id="weapon-canvas" width="120" height="200"></canvas>
+        <canvas id="aura-canvas" width="140" height="220"></canvas>
+      </div>
+
+      <div id="no-weapon-msg">
+        <div class="big-icon">🔨</div>
+        <div>무기가 없습니다</div>
+        <div style="font-size:11px;color:#444;">아래 '무기 뽑기'를 눌러 시작하세요</div>
+      </div>
+
+      <div id="weapon-info" style="display:none; text-align:center;">
+        <div class="weapon-name" id="weapon-name-display">-</div>
+        <div class="weapon-atk" id="weapon-atk-display">⚔ 공격력: -</div>
+        <div class="weapon-sell-price" id="weapon-sell-display">💰 판매가: -</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 하단 버튼 바 -->
+  <div id="btn-bar">
+    <button class="game-btn btn-gacha" onclick="doGacha()">
+      🎲 무기 뽑기<span class="btn-cost">1,000G</span>
+    </button>
+    <button class="game-btn btn-enhance" id="btn-enhance" onclick="doEnhance()" disabled>
+      ⚡ 강화하기<span class="btn-cost" id="enhance-cost-label">-</span>
+    </button>
+    <button class="game-btn btn-sell" id="btn-sell" onclick="doSell()" disabled>
+      💵 판매하기<span class="btn-cost" id="sell-price-label">-</span>
+    </button>
+    <button class="game-btn btn-hunt" onclick="doHunt()">
+      🗡 사냥 나가기<span class="btn-cost">무료</span>
+    </button>
+    <button class="game-btn btn-protect" onclick="buyProtect()" style="position:relative">
+      🛡 보호권 구매<span class="btn-cost">12,000G</span>
+      <span id="protect-count-badge"></span>
+    </button>
+  </div>
+
+  <!-- 우측 로그 패널 -->
+  <div id="log-panel">
+    <div id="log-title">📜 강화 기록</div>
+    <div id="log-list"></div>
+  </div>
+
+</div><!-- end #game-root -->
+
+<!-- ============================================================
+     강화 진행 오버레이
+     ============================================================ -->
+<div id="enhance-overlay">
+  <div id="enhance-status-text">강화 중...</div>
+  <div id="enhance-bar-wrap">
+    <div id="enhance-bar"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     결과 팝업
+     ============================================================ -->
+<div id="result-popup">
+  <div id="result-title">결과</div>
+  <div id="result-body"></div>
+  <button id="result-close" onclick="closeResult()">확인</button>
+</div>
+
+<!-- ============================================================
+     사냥 오버레이
+     ============================================================ -->
+<div id="hunt-overlay">
+  <div id="hunt-arena">
+    <div id="hunt-title">🗡 전투 진행 중...</div>
+    <canvas id="hunt-canvas" width="460" height="220"></canvas>
+    <div id="hunt-log">전투가 시작됩니다...</div>
+    <div id="hunt-reward-display"></div>
+    <button id="hunt-close" onclick="closeHunt()">전리품 수령</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   ============================================================
+   ============================================================
+   
+   무기 강화 RPG - 전체 JavaScript
+   
+   구조:
+   1. 데이터 (무기 목록, 몬스터 목록)
+   2. 게임 상태 (GameState)
+   3. 저장/불러오기 (localStorage)
+   4. 사운드 시스템 (WebAudio API)
+   5. 무기 렌더링 (Canvas 픽셀아트)
+   6. 오라 애니메이션
+   7. 배경 파티클 시스템
+   8. 강화 효과 파티클
+   9. 강화 시스템
+   10. 판매 시스템
+   11. 사냥 시스템
+   12. UI 업데이트 함수들
+   13. 로그 시스템
+   14. 초기화
+   
+   ============================================================
+   ============================================================
+   ============================================================ */
+
+/* ============================================================
+   1. 무기 데이터
+   ============================================================ */
+
+// 무기 희귀도 한글 이름
+const RARITY_NAMES = {
+  common: 'Common', rare: 'Rare',
+  epic: 'Epic', legendary: 'Legendary', mythic: 'Mythic'
+};
+
+// 희귀도별 색상
+const RARITY_COLORS = {
+  common: '#aaaaaa', rare: '#4488ff',
+  epic: '#aa44ff', legendary: '#ffaa00', mythic: '#ff2244'
+};
+
+/* 무기 데이터 배열 - 20종
+   각 필드:
+   - id: 고유 식별자
+   - name: 이름
+   - rarity: 희귀도 (common/rare/epic/legendary/mythic)
+   - atk: 기본 공격력
+   - basePrice: 기본 판매가
+   - style: 검 스타일 (렌더러에서 사용)
+   - aura: 오라 색상
+   - auraType: 오라 타입 (glow/fire/ice/lightning/dark/holy/wind/star/time/doom)
+*/
+const WEAPONS = [
+  {
+    id: 0, name: '녹슨 검', rarity: 'common', atk: 5, basePrice: 500,
+    style: 'rusty', aura: '#8B4513', auraType: 'rust',
+    bladePx: [
+      [0,0,0,1,1,0,0],
+      [0,0,1,2,1,0,0],
+      [0,0,1,2,1,0,0],
+      [0,0,1,2,1,0,0],
+      [0,1,1,2,1,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,1,2,1,0,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,1,0,0,0],
+    ],
+    colors: ['#3d3d3d','#6b5a4a','#8B6355'],
+    guardColor: '#5a4a3d', handleColor: '#3d2d1d'
+  },
+  {
+    id: 1, name: '철검', rarity: 'common', atk: 8, basePrice: 900,
+    style: 'iron', aura: '#c0c0c0', auraType: 'glow',
+    bladePx: [
+      [0,0,1,1,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,1,0,0],
+    ],
+    colors: ['#808080','#c0c0c0','#e0e0e0'],
+    guardColor: '#909090', handleColor: '#606060'
+  },
+  {
+    id: 2, name: '청동검', rarity: 'common', atk: 10, basePrice: 1200,
+    style: 'bronze', aura: '#cd7f32', auraType: 'glow',
+    bladePx: [
+      [0,0,1,1,0,0],
+      [0,1,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,1,1,2,1,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,0,0,0],
+    ],
+    colors: ['#8B6914','#cd7f32','#e8a84a'],
+    guardColor: '#a07828', handleColor: '#5a4010'
+  },
+  {
+    id: 3, name: '기사단 장검', rarity: 'rare', atk: 15, basePrice: 2200,
+    style: 'knight', aura: '#4488ff', auraType: 'glow',
+    bladePx: [
+      [0,0,0,1,0,0,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,1,2,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,1,2,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,1,2,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,1,0,0,0],
+    ],
+    colors: ['#6688aa','#99bbdd','#cceeff'],
+    guardColor: '#335577', handleColor: '#1a3355',
+    gemColor: '#4488ff'
+  },
+  {
+    id: 4, name: '용병의 대검', rarity: 'rare', atk: 18, basePrice: 2600,
+    style: 'greatsword', aura: '#888899', auraType: 'shake',
+    bladePx: [
+      [0,1,1,1,1,0],
+      [1,1,2,2,1,1],
+      [0,1,1,2,1,0],
+      [0,1,1,2,1,0],
+      [0,1,1,2,1,0],
+      [0,1,1,2,1,0],
+      [0,1,1,2,1,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+    ],
+    colors: ['#555566','#888899','#aaaaaa'],
+    guardColor: '#444455', handleColor: '#333344'
+  },
+  {
+    id: 5, name: '화염검', rarity: 'rare', atk: 22, basePrice: 3400,
+    style: 'fire', aura: '#ff4400', auraType: 'fire',
+    bladePx: [
+      [0,0,1,1,0,0],
+      [0,1,1,2,1,0],
+      [0,0,1,2,0,0],
+      [0,1,1,2,1,0],
+      [0,0,1,2,0,0],
+      [0,1,1,2,1,0],
+      [0,0,1,2,0,0],
+      [0,0,1,2,0,0],
+      [0,0,1,0,0,0],
+    ],
+    colors: ['#882200','#cc4400','#ff6622'],
+    guardColor: '#662200', handleColor: '#441100'
+  },
+  {
+    id: 6, name: '얼음검', rarity: 'rare', atk: 22, basePrice: 3400,
+    style: 'ice', aura: '#88ddff', auraType: 'ice',
+    bladePx: [
+      [0,0,1,2,1,0],
+      [0,0,0,2,0,0],
+      [0,1,1,2,1,1],
+      [0,0,0,2,0,0],
+      [0,0,1,2,1,0],
+      [0,0,0,2,0,0],
+      [0,0,1,2,1,0],
+      [0,0,0,2,0,0],
+      [0,0,1,2,1,0],
+    ],
+    colors: ['#4499bb','#88ccee','#ccf0ff'],
+    guardColor: '#336688', handleColor: '#224466'
+  },
+  {
+    id: 7, name: '번개검', rarity: 'epic', atk: 27, basePrice: 4500,
+    style: 'lightning', aura: '#ffee00', auraType: 'lightning',
+    bladePx: [
+      [0,0,0,1,0,0],
+      [0,0,1,2,0,0],
+      [0,0,0,1,2,0],
+      [0,0,1,2,0,0],
+      [0,0,0,1,2,0],
+      [0,0,1,2,0,0],
+      [0,0,0,1,2,0],
+      [0,0,1,2,0,0],
+      [0,0,0,1,0,0],
+    ],
+    colors: ['#aaaa00','#dddd00','#ffff44'],
+    guardColor: '#888800', handleColor: '#555500'
+  },
+  {
+    id: 8, name: '암흑검', rarity: 'epic', atk: 30, basePrice: 5200,
+    style: 'dark', aura: '#aa00ff', auraType: 'dark',
+    bladePx: [
+      [0,1,1,1,1,0],
+      [1,1,2,2,1,1],
+      [0,1,2,2,1,0],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+      [0,0,1,2,0,0],
+      [0,0,1,1,0,0],
+    ],
+    colors: ['#220033','#440066','#880099'],
+    guardColor: '#330044', handleColor: '#1a001a',
+    eyeColor: '#ff2244'
+  },
+  {
+    id: 9, name: '성기사의 검', rarity: 'epic', atk: 32, basePrice: 6000,
+    style: 'holy', aura: '#ffdd88', auraType: 'holy',
+    bladePx: [
+      [0,0,1,2,1,0],
+      [0,1,1,2,1,1],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+      [1,1,1,2,1,1,1],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+    ],
+    colors: ['#aa8822','#ddcc44','#fff0aa'],
+    guardColor: '#886600', handleColor: '#664400'
+  },
+  {
+    id: 10, name: '심연의 검', rarity: 'epic', atk: 35, basePrice: 7000,
+    style: 'abyss', aura: '#000066', auraType: 'abyss',
+    bladePx: [
+      [0,0,1,2,1,0],
+      [0,1,2,2,2,1],
+      [0,1,2,2,2,1],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+      [0,0,1,2,1,0],
+      [0,0,1,2,0,0],
+      [0,0,1,1,0,0],
+    ],
+    colors: ['#000033','#000066','#2200aa'],
+    guardColor: '#110044', handleColor: '#000022'
+  },
+  {
+    id: 11, name: '용암 대검', rarity: 'epic', atk: 38, basePrice: 8500,
+    style: 'lava', aura: '#ff6600', auraType: 'lava',
+    bladePx: [
+      [1,1,1,1,1,1],
+      [1,2,2,2,2,1],
+      [1,1,2,2,1,1],
+      [0,1,2,2,1,0],
+      [0,1,2,2,1,0],
+      [0,1,2,2,1,0],
+      [0,1,2,2,1,0],
+      [0,0,1,2,0,0],
+      [0,0,1,1,0,0],
+    ],
+    colors: ['#331100','#882200','#ff4400'],
+    guardColor: '#441100', handleColor: '#220800',
+    crackColor: '#ffaa00'
+  },
+  {
+    id: 12, name: '천공의 검', rarity: 'legendary', atk: 42, basePrice: 11000,
+    style: 'sky', aura: '#88ffff', auraType: 'wind',
+    bladePx: [
+      [0,0,0,1,0,0,0],
+      [0,0,1,2,1,0,0],
+      [0,1,0,2,0,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,2,0,0,0],
+      [0,0,1,2,1,0,0],
+      [0,1,0,2,0,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,1,0,0,0],
+    ],
+    colors: ['#4488aa','#88ccdd','#ccf8ff'],
+    guardColor: '#336688', handleColor: '#224466'
+  },
+  {
+    id: 13, name: '용기사의 검', rarity: 'legendary', atk: 45, basePrice: 13000,
+    style: 'dragon', aura: '#ff4422', auraType: 'dragon',
+    bladePx: [
+      [0,1,1,1,1,0],
+      [1,2,1,1,2,1],
+      [0,1,2,2,1,0],
+      [1,1,2,2,1,1],
+      [0,0,1,2,1,0],
+      [0,1,1,2,1,1],
+      [0,0,1,2,1,0],
+      [0,0,1,2,0,0],
+      [0,0,1,1,0,0],
+    ],
+    colors: ['#882211','#cc3322','#ff5544'],
+    guardColor: '#661100', handleColor: '#440800'
+  },
+  {
+    id: 14, name: '달빛검', rarity: 'legendary', atk: 48, basePrice: 15000,
+    style: 'moon', aura: '#ddeeff', auraType: 'moon',
+    bladePx: [
+      [0,0,1,2,1,0],
+      [0,0,0,2,0,0],
+      [0,0,1,2,1,0],
+      [0,0,0,2,0,0],
+      [0,0,1,2,1,0],
+      [0,0,0,2,0,0],
+      [0,0,1,2,1,0],
+      [0,0,0,2,0,0],
+      [0,0,1,2,1,0],
+    ],
+    colors: ['#8899aa','#bbccdd','#ddeeff'],
+    guardColor: '#6677aa', handleColor: '#445588'
+  },
+  {
+    id: 15, name: '태양검', rarity: 'legendary', atk: 52, basePrice: 18000,
+    style: 'sun', aura: '#ffdd00', auraType: 'solar',
+    bladePx: [
+      [0,1,1,2,1,1,0],
+      [1,0,1,2,1,0,1],
+      [1,1,1,2,1,1,1],
+      [0,1,1,2,1,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,1,2,1,0,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,2,0,0,0],
+      [0,0,1,2,1,0,0],
+    ],
+    colors: ['#aa8800','#ffcc00','#ffee44'],
+    guardColor: '#886600', handleColor: '#664400'
+  },
+  {
+    id: 16, name: '마신의 검', rarity: 'mythic', atk: 58, basePrice: 23000,
+    style: 'demon', aura: '#ff0022', auraType: 'demonic',
+    bladePx: [
+      [1,1,1,1,1,1,1],
+      [1,2,2,2,2,2,1],
+      [0,1,2,2,2,1,0],
+      [1,1,2,2,2,1,1],
+      [0,0,1,2,1,0,0],
+      [0,1,1,2,1,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,1,2,0,0,0],
+      [0,0,1,1,0,0,0],
+    ],
+    colors: ['#330000','#660000','#cc0000'],
+    guardColor: '#440000', handleColor: '#220000',
+    hornColor: '#880000'
+  },
+  {
+    id: 17, name: '별빛검', rarity: 'mythic', atk: 62, basePrice: 27000,
+    style: 'star', aura: '#8888ff', auraType: 'starlight',
+    bladePx: [
+      [0,1,0,2,0,1,0],
+      [1,0,1,2,1,0,1],
+      [0,1,0,2,0,1,0],
+      [0,0,1,2,1,0,0],
+      [0,1,1,2,1,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,2,0,0,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,1,0,0,0],
+    ],
+    colors: ['#222266','#4444aa','#8888ff'],
+    guardColor: '#333388', handleColor: '#111144'
+  },
+  {
+    id: 18, name: '시간의 검', rarity: 'mythic', atk: 68, basePrice: 34000,
+    style: 'time', aura: '#00ffcc', auraType: 'chrono',
+    bladePx: [
+      [0,0,1,2,1,0,0],
+      [0,1,0,2,0,1,0],
+      [1,0,1,2,1,0,1],
+      [0,1,0,2,0,1,0],
+      [0,0,1,2,1,0,0],
+      [0,1,0,2,0,1,0],
+      [0,0,1,2,1,0,0],
+      [0,0,0,2,0,0,0],
+      [0,0,1,2,1,0,0],
+    ],
+    colors: ['#006644','#00aa88','#00ffcc'],
+    guardColor: '#005533', handleColor: '#003322'
+  },
+  {
+    id: 19, name: '종말의 검', rarity: 'mythic', atk: 80, basePrice: 50000,
+    style: 'doom', aura: '#ff0000', auraType: 'doom',
+    bladePx: [
+      [1,1,1,1,1,1,1],
+      [1,2,2,2,2,2,1],
+      [1,2,2,2,2,2,1],
+      [1,1,2,2,2,1,1],
+      [0,1,2,2,2,1,0],
+      [1,1,2,2,2,1,1],
+      [0,0,1,2,1,0,0],
+      [0,0,1,2,0,0,0],
+      [0,0,1,1,0,0,0],
+    ],
+    colors: ['#110000','#330000','#880000'],
+    guardColor: '#440000', handleColor: '#220000',
+    crackColor: '#ff4400', glowColor: '#ff0000'
+  }
+];
+
+/* ============================================================
+   몬스터 데이터
+   ============================================================ */
+const MONSTERS = [
+  { name: '슬라임', hp: 30, atk: 3, gold: [50,150], dropChance: 0.02, style: 'slime', color: '#44ee44' },
+  { name: '고블린', hp: 50, atk: 6, gold: [100,250], dropChance: 0.03, style: 'goblin', color: '#88cc44' },
+  { name: '해골병사', hp: 80, atk: 10, gold: [200,400], dropChance: 0.04, style: 'skeleton', color: '#ccccaa' },
+  { name: '오크전사', hp: 120, atk: 15, gold: [350,600], dropChance: 0.05, style: 'orc', color: '#44aa44' },
+  { name: '늑대인간', hp: 160, atk: 20, gold: [500,900], dropChance: 0.06, style: 'werewolf', color: '#886644' },
+  { name: '화염 드레이크', hp: 220, atk: 28, gold: [800,1500], dropChance: 0.08, style: 'drake', color: '#ff4400' },
+  { name: '암흑 기사', hp: 300, atk: 38, gold: [1200,2200], dropChance: 0.10, style: 'dknight', color: '#4400aa' },
+  { name: '고대 골렘', hp: 450, atk: 50, gold: [2000,3500], dropChance: 0.12, style: 'golem', color: '#886644' },
+  { name: '마왕군 장교', hp: 600, atk: 65, gold: [3000,5000], dropChance: 0.15, style: 'officer', color: '#cc0044' },
+  { name: '심연의 용', hp: 999, atk: 88, gold: [6000,12000], dropChance: 0.20, style: 'dragon', color: '#000066' },
+];
+
+/* ============================================================
+   강화 확률 데이터
+   ============================================================ */
+// 강화 단계별 성공률, 실패 결과
+const ENHANCE_RATES = [
+  // +0→+1 ~ +4→+5: 100% 성공
+  { success: 1.00, failResult: 'none' },
+  { success: 1.00, failResult: 'none' },
+  { success: 1.00, failResult: 'none' },
+  { success: 1.00, failResult: 'none' },
+  { success: 1.00, failResult: 'none' },
+  // +5→+6 ~ +8→+9: 60% 성공, 실패시 1단계 하락
+  { success: 0.60, failResult: 'down' },
+  { success: 0.60, failResult: 'down' },
+  { success: 0.60, failResult: 'down' },
+  { success: 0.60, failResult: 'down' },
+  // +9→+10 ~ +13→+14: 40% 성공, 50% 하락 50% 파괴
+  { success: 0.40, failResult: 'downOrDestroy' },
+  { success: 0.40, failResult: 'downOrDestroy' },
+  { success: 0.40, failResult: 'downOrDestroy' },
+  { success: 0.40, failResult: 'downOrDestroy' },
+  { success: 0.40, failResult: 'downOrDestroy' },
+  // +14→+15 ~ +18→+19: 15% 성공, 실패시 무조건 파괴
+  { success: 0.15, failResult: 'destroy' },
+  { success: 0.15, failResult: 'destroy' },
+  { success: 0.15, failResult: 'destroy' },
+  { success: 0.15, failResult: 'destroy' },
+  { success: 0.15, failResult: 'destroy' },
+  // +19→+20: 15%
+  { success: 0.15, failResult: 'destroy' },
+];
+
+// 뽑기 시작 강화 수치 확률
+const GACHA_ENHANCE_RATES = [
+  { level: 0, prob: 0.30 },
+  { level: 1, prob: 0.20 },
+  { level: 2, prob: 0.15 },
+  { level: 3, prob: 0.10 },
+  { level: 4, prob: 0.08 },
+  { level: 5, prob: 0.06 },
+  { level: 6, prob: 0.04 },
+  { level: 7, prob: 0.03 },
+  { level: 8, prob: 0.02 },
+  { level: 9, prob: 0.015 },
+  { level: 10, prob: 0.005 },
+];
+
+// 무기 희귀도 확률
+const RARITY_RATES = [
+  { rarity: 'common', prob: 0.40 },
+  { rarity: 'rare', prob: 0.30 },
+  { rarity: 'epic', prob: 0.18 },
+  { rarity: 'legendary', prob: 0.09 },
+  { rarity: 'mythic', prob: 0.03 },
+];
+
+/* ============================================================
+   2. 게임 상태
+   ============================================================ */
+const GameState = {
+  gold: 10000,
+  weapon: null,      // 현재 무기 { weaponId, enhance }
+  bestEnhance: 0,
+  protectCount: 0,
+  soundOn: true,
+  totalGacha: 0,
+  totalEnhance: 0,
+};
+
+/* ============================================================
+   3. 저장/불러오기
+   ============================================================ */
+function saveGame() {
+  try {
+    localStorage.setItem('forgeRPG_save', JSON.stringify({
+      gold: GameState.gold,
+      weapon: GameState.weapon,
+      bestEnhance: GameState.bestEnhance,
+      protectCount: GameState.protectCount,
+      soundOn: GameState.soundOn,
+      totalGacha: GameState.totalGacha,
+      totalEnhance: GameState.totalEnhance,
+    }));
+  } catch(e) { console.warn('저장 실패:', e); }
+}
+
+function loadGame() {
+  try {
+    const raw = localStorage.getItem('forgeRPG_save');
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    GameState.gold = data.gold ?? 10000;
+    GameState.weapon = data.weapon ?? null;
+    GameState.bestEnhance = data.bestEnhance ?? 0;
+    GameState.protectCount = data.protectCount ?? 0;
+    GameState.soundOn = data.soundOn ?? true;
+    GameState.totalGacha = data.totalGacha ?? 0;
+    GameState.totalEnhance = data.totalEnhance ?? 0;
+  } catch(e) { console.warn('로드 실패:', e); }
+}
+
+/* ============================================================
+   4. 사운드 시스템 (WebAudio API)
+   ============================================================ */
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  return audioCtx;
+}
+
+// 간단한 사운드 생성 함수들
+function playSound(type) {
+  if (!GameState.soundOn) return;
+  try {
+    const ctx = getAudioCtx();
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = 0.4;
+    masterGain.connect(ctx.destination);
+
+    switch(type) {
+      case 'click': playTone(ctx, masterGain, [440], [0.05], 'square', 0.1); break;
+      case 'gacha': playGachaSound(ctx, masterGain); break;
+      case 'enhanceStart': playEnhanceStartSound(ctx, masterGain); break;
+      case 'success': playSuccessSound(ctx, masterGain); break;
+      case 'fail': playFailSound(ctx, masterGain); break;
+      case 'destroy': playDestroySound(ctx, masterGain); break;
+      case 'goldGet': playTone(ctx, masterGain, [523,659,784], [0,0.1,0.2], 'sine', 0.3); break;
+      case 'sell': playTone(ctx, masterGain, [440,554,659,880], [0,0.08,0.16,0.24], 'sine', 0.4); break;
+      case 'protect': playTone(ctx, masterGain, [330,440], [0,0.1], 'square', 0.3); break;
+      case 'huntStart': playHuntStartSound(ctx, masterGain); break;
+    }
+  } catch(e) {}
+}
+
+function playTone(ctx, dest, freqs, delays, type, dur) {
+  freqs.forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.3, ctx.currentTime + delays[i]);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delays[i] + dur);
+    osc.connect(gain);
+    gain.connect(dest);
+    osc.start(ctx.currentTime + delays[i]);
+    osc.stop(ctx.currentTime + delays[i] + dur + 0.1);
+  });
+}
+
+function playGachaSound(ctx, dest) {
+  // 두근거리는 효과음
+  const freqs = [200,250,300,350,400,500,600];
+  freqs.forEach((f, i) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.value = f;
+    const t = ctx.currentTime + i * 0.05;
+    g.gain.setValueAtTime(0.2, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + 0.1);
+  });
+}
+
+function playEnhanceStartSound(ctx, dest) {
+  // 긴장감 있는 빌드업
+  for (let i = 0; i < 20; i++) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = 100 + i * 30;
+    const t = ctx.currentTime + i * 0.06;
+    g.gain.setValueAtTime(0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + 0.15);
+  }
+}
+
+function playSuccessSound(ctx, dest) {
+  // 승리 팡파레
+  const melody = [523,659,784,1047];
+  const times = [0, 0.12, 0.24, 0.36];
+  melody.forEach((f, i) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = f;
+    const t = ctx.currentTime + times[i];
+    g.gain.setValueAtTime(0.3, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + 0.5);
+  });
+}
+
+function playFailSound(ctx, dest) {
+  // 실패 사운드
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(400, ctx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(80, ctx.currentTime + 0.5);
+  g.gain.setValueAtTime(0.4, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+  osc.connect(g); g.connect(dest);
+  osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 0.6);
+}
+
+function playDestroySound(ctx, dest) {
+  // 파괴 사운드 (노이즈 기반)
+  for (let i = 0; i < 8; i++) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 200 - i * 20;
+    const t = ctx.currentTime + i * 0.04;
+    g.gain.setValueAtTime(0.35, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + 0.35);
+  }
+  // 낮은 쿵 소리
+  const low = ctx.createOscillator();
+  const lg = ctx.createGain();
+  low.type = 'sine';
+  low.frequency.value = 60;
+  lg.gain.setValueAtTime(0.5, ctx.currentTime);
+  lg.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+  low.connect(lg); lg.connect(dest);
+  low.start(ctx.currentTime); low.stop(ctx.currentTime + 0.7);
+}
+
+function playHuntStartSound(ctx, dest) {
+  const freqs = [330, 440, 550, 440, 330];
+  freqs.forEach((f, i) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = f;
+    const t = ctx.currentTime + i * 0.1;
+    g.gain.setValueAtTime(0.25, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    osc.connect(g); g.connect(dest);
+    osc.start(t); osc.stop(t + 0.15);
+  });
+}
+
+function toggleSound() {
+  GameState.soundOn = !GameState.soundOn;
+  document.getElementById('hud-sound-btn').textContent = GameState.soundOn ? '🔊 ON' : '🔇 OFF';
+  saveGame();
+}
+
+/* ============================================================
+   5. 무기 렌더링 (Canvas 픽셀아트)
+   ============================================================ */
+
+const weaponCanvas = document.getElementById('weapon-canvas');
+const weaponCtx = weaponCanvas.getContext('2d');
+const auraCanvas = document.getElementById('aura-canvas');
+const auraCtx = auraCanvas.getContext('2d');
+
+// 픽셀 크기 (canvas 120x200 기준)
+const PIXEL_SIZE = 12;
+
+/**
+ * 무기를 캔버스에 픽셀아트로 그린다
+ * @param {Object} weaponData - WEAPONS 배열의 무기 데이터
+ * @param {number} enhance - 강화 수치
+ */
+function drawWeapon(weaponData, enhance) {
+  weaponCtx.clearRect(0, 0, 120, 200);
+  if (!weaponData) return;
+
+  const px = PIXEL_SIZE;
+  const cx = 60; // 캔버스 가운데 x
+  const startY = 16; // 칼날 시작 y
+
+  const blade = weaponData.bladePx;
+  const cols = weaponData.colors;
+  const bladeW = blade[0].length;
+
+  // 강화에 따라 약간 밝게
+  const brightness = 1 + enhance * 0.04;
+
+  // 칼날 그리기
+  for (let row = 0; row < blade.length; row++) {
+    for (let col = 0; col < bladeW; col++) {
+      const v = blade[row][col];
+      if (v === 0) continue;
+      const x = cx - Math.floor(bladeW/2)*px + col*px;
+      const y = startY + row*px;
+      const color = v === 2 ? cols[2] : (v === 1 ? cols[1] : cols[0]);
+      weaponCtx.fillStyle = brightenColor(color, brightness);
+      weaponCtx.fillRect(x, y, px-1, px-1);
+      // 강화 수치에 따른 빛 반짝임
+      if (enhance >= 10 && v === 2) {
+        weaponCtx.fillStyle = `rgba(255,255,255,${0.1 + enhance*0.01})`;
+        weaponCtx.fillRect(x+1, y+1, px-3, 2);
+      }
+    }
+  }
+
+  // 가드(손잡이 막대) 그리기
+  const guardY = startY + blade.length * px + 2;
+  const guardW = bladeW * px + px;
+  weaponCtx.fillStyle = brightenColor(weaponData.guardColor, brightness);
+  weaponCtx.fillRect(cx - Math.floor(guardW/2), guardY, guardW, px-1);
+
+  // 손잡이 그리기
+  const handleY = guardY + px;
+  const handleH = px * 3;
+  const handleX = cx - Math.floor(px*1.5/2);
+  weaponCtx.fillStyle = brightenColor(weaponData.handleColor, brightness);
+  weaponCtx.fillRect(handleX, handleY, Math.ceil(px*1.5), handleH);
+
+  // 손잡이 끝(포멜)
+  weaponCtx.fillStyle = brightenColor(weaponData.guardColor, brightness);
+  weaponCtx.fillRect(handleX - Math.floor(px*0.5), handleY + handleH, Math.ceil(px*2.5), px-1);
+
+  // 보석 (있는 경우)
+  if (weaponData.gemColor) {
+    const gemX = cx - Math.floor(px/2);
+    const gemY = guardY + 1;
+    weaponCtx.fillStyle = weaponData.gemColor;
+    weaponCtx.fillRect(gemX, gemY, px-1, px-2);
+    weaponCtx.fillStyle = 'rgba(255,255,255,0.6)';
+    weaponCtx.fillRect(gemX+1, gemY+1, 3, 2);
+  }
+
+  // 용암 균열 (용암 대검, 종말의 검)
+  if (weaponData.crackColor && enhance >= 3) {
+    weaponCtx.fillStyle = weaponData.crackColor;
+    for (let i = 0; i < blade.length; i += 2) {
+      const ry = startY + i*px + Math.floor(px/2);
+      weaponCtx.fillRect(cx - px + Math.floor(Math.random()*px), ry, 2, 2);
+    }
+  }
+}
+
+// 색상 밝기 조절 유틸
+function brightenColor(hex, factor) {
+  if (!hex || hex[0] !== '#') return hex;
+  let r = parseInt(hex.slice(1,3),16);
+  let g = parseInt(hex.slice(3,5),16);
+  let b = parseInt(hex.slice(5,7),16);
+  r = Math.min(255, Math.round(r * factor));
+  g = Math.min(255, Math.round(g * factor));
+  b = Math.min(255, Math.round(b * factor));
+  return `rgb(${r},${g},${b})`;
+}
+
+/* ============================================================
+   6. 오라 애니메이션
+   ============================================================ */
+let auraAnimId = null;
+let auraFrame = 0;
+
+function startAura(weaponData, enhance) {
+  stopAura();
+  if (!weaponData) return;
+  auraFrame = 0;
+  function animate() {
+    auraCtx.clearRect(0, 0, 140, 220);
+    drawAura(weaponData, enhance, auraFrame);
+    auraFrame++;
+    auraAnimId = requestAnimationFrame(animate);
+  }
+  animate();
+}
+
+function stopAura() {
+  if (auraAnimId) { cancelAnimationFrame(auraAnimId); auraAnimId = null; }
+  auraCtx.clearRect(0, 0, 140, 220);
+}
+
+function drawAura(wd, enhance, frame) {
+  const cx = 70, cy = 110;
+  const t = frame * 0.04;
+  const type = wd.auraType;
+  const color = wd.aura;
+  const intensity = Math.min(1, enhance / 10 + 0.2);
+
+  auraCtx.save();
+
+  switch(type) {
+    case 'fire': drawFireAura(cx, cy, color, t, intensity); break;
+    case 'ice': drawIceAura(cx, cy, color, t, intensity); break;
+    case 'lightning': drawLightningAura(cx, cy, color, t, intensity); break;
+    case 'dark': drawDarkAura(cx, cy, color, t, intensity); break;
+    case 'holy': drawHolyAura(cx, cy, color, t, intensity); break;
+    case 'abyss': drawAbyssAura(cx, cy, color, t, intensity); break;
+    case 'lava': drawLavaAura(cx, cy, color, t, intensity); break;
+    case 'wind': drawWindAura(cx, cy, color, t, intensity); break;
+    case 'moon': drawMoonAura(cx, cy, color, t, intensity); break;
+    case 'solar': drawSolarAura(cx, cy, color, t, intensity); break;
+    case 'demonic': drawDemonicAura(cx, cy, color, t, intensity); break;
+    case 'starlight': drawStarlightAura(cx, cy, color, t, intensity); break;
+    case 'chrono': drawChronoAura(cx, cy, color, t, intensity); break;
+    case 'doom': drawDoomAura(cx, cy, color, t, intensity); break;
+    default: drawGlowAura(cx, cy, color, t, intensity); break;
+  }
+
+  auraCtx.restore();
+}
+
+// 오라: 기본 글로우
+function drawGlowAura(cx, cy, color, t, intensity) {
+  const r = 55 + Math.sin(t) * 5;
+  const grd = auraCtx.createRadialGradient(cx, cy, 20, cx, cy, r);
+  grd.addColorStop(0, hexAlpha(color, 0));
+  grd.addColorStop(1, hexAlpha(color, 0.12 * intensity));
+  auraCtx.fillStyle = grd;
+  auraCtx.beginPath();
+  auraCtx.ellipse(cx, cy, r, r*1.4, 0, 0, Math.PI*2);
+  auraCtx.fill();
+}
+
+// 오라: 화염
+function drawFireAura(cx, cy, color, t, intensity) {
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2 + t;
+    const dist = 30 + Math.sin(t * 3 + i) * 10;
+    const px = cx + Math.cos(angle) * dist * 0.5;
+    const py = cy + Math.sin(angle) * dist - 20;
+    const sz = 4 + Math.random() * 6;
+    const alpha = (0.4 + Math.random() * 0.4) * intensity;
+    auraCtx.fillStyle = `rgba(255,${Math.floor(100 + Math.random()*100)},0,${alpha})`;
+    auraCtx.beginPath();
+    auraCtx.ellipse(px, py, sz, sz*1.8, 0, 0, Math.PI*2);
+    auraCtx.fill();
+  }
+}
+
+// 오라: 얼음
+function drawIceAura(cx, cy, color, t, intensity) {
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2 + t * 0.5;
+    const dist = 35 + Math.sin(t * 2 + i * 0.8) * 8;
+    const px = cx + Math.cos(angle) * dist * 0.6;
+    const py = cy + Math.sin(angle) * dist;
+    auraCtx.fillStyle = hexAlpha('#88ddff', 0.3 * intensity);
+    auraCtx.fillRect(px-2, py-6, 4, 12);
+    auraCtx.fillRect(px-6, py-2, 12, 4);
+  }
+}
+
+// 오라: 번개
+function drawLightningAura(cx, cy, color, t, intensity) {
+  if (Math.floor(t * 5) % 3 === 0) {
+    auraCtx.strokeStyle = hexAlpha('#ffff44', 0.8 * intensity);
+    auraCtx.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) {
+      auraCtx.beginPath();
+      let lx = cx + (Math.random()-0.5)*40;
+      let ly = cy - 60 + Math.random()*20;
+      auraCtx.moveTo(lx, ly);
+      for (let j = 0; j < 5; j++) {
+        lx += (Math.random()-0.5)*20;
+        ly += 20 + Math.random()*10;
+        auraCtx.lineTo(lx, ly);
+      }
+      auraCtx.stroke();
+    }
+  }
+}
+
+// 오라: 암흑
+function drawDarkAura(cx, cy, color, t, intensity) {
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2 + t * 0.3;
+    const dist = 20 + Math.sin(t + i) * 15;
+    const px = cx + Math.cos(angle) * dist * 0.7;
+    const py = cy + Math.sin(angle) * dist;
+    const sz = 3 + Math.random() * 5;
+    auraCtx.fillStyle = `rgba(120,0,180,${(0.2 + Math.random()*0.3) * intensity})`;
+    auraCtx.beginPath();
+    auraCtx.arc(px, py, sz, 0, Math.PI*2);
+    auraCtx.fill();
+  }
+  // 빨간 눈 효과
+  const eyeAlpha = (0.5 + Math.sin(t*3) * 0.3) * intensity;
+  auraCtx.fillStyle = `rgba(255,0,50,${eyeAlpha})`;
+  auraCtx.beginPath();
+  auraCtx.ellipse(cx-8, cy-10, 5, 3, 0, 0, Math.PI*2);
+  auraCtx.fill();
+  auraCtx.beginPath();
+  auraCtx.ellipse(cx+8, cy-10, 5, 3, 0, 0, Math.PI*2);
+  auraCtx.fill();
+}
+
+// 오라: 신성
+function drawHolyAura(cx, cy, color, t, intensity) {
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2 + t * 0.5;
+    const dist = 45 + Math.sin(t * 2 + i) * 5;
+    const px = cx + Math.cos(angle) * dist * 0.5;
+    const py = cy + Math.sin(angle) * dist * 0.7;
+    auraCtx.fillStyle = hexAlpha('#ffffaa', 0.5 * intensity);
+    auraCtx.fillRect(px-1, py-4, 2, 8);
+    auraCtx.fillRect(px-4, py-1, 8, 2);
+  }
+  // 황금빛 헤일로
+  auraCtx.strokeStyle = hexAlpha('#ffdd44', 0.3 * intensity);
+  auraCtx.lineWidth = 2;
+  auraCtx.beginPath();
+  auraCtx.ellipse(cx, cy-60, 28, 10, 0, 0, Math.PI*2);
+  auraCtx.stroke();
+}
+
+// 오라: 심연
+function drawAbyssAura(cx, cy, color, t, intensity) {
+  for (let r = 60; r > 20; r -= 8) {
+    const alpha = ((60-r)/40) * 0.15 * intensity * (1 + Math.sin(t+r) * 0.2);
+    auraCtx.strokeStyle = `rgba(0,0,100,${alpha})`;
+    auraCtx.lineWidth = 3;
+    auraCtx.beginPath();
+    auraCtx.ellipse(cx, cy, r*0.6, r, 0, 0, Math.PI*2);
+    auraCtx.stroke();
+  }
+}
+
+// 오라: 용암
+function drawLavaAura(cx, cy, color, t, intensity) {
+  // 흘러내리는 용암 파티클
+  for (let i = 0; i < 8; i++) {
+    const py = cy + Math.sin(t * 2 + i) * 20 + ((t * 20 + i * 15) % 80) - 40;
+    const px = cx + (Math.random()-0.5) * 30;
+    const alpha = 0.6 * intensity;
+    auraCtx.fillStyle = `rgba(255,${Math.floor(80+Math.random()*80)},0,${alpha})`;
+    auraCtx.fillRect(px, py, 3, 3);
+  }
+}
+
+// 오라: 바람
+function drawWindAura(cx, cy, color, t, intensity) {
+  auraCtx.strokeStyle = hexAlpha('#88ffff', 0.3 * intensity);
+  auraCtx.lineWidth = 1;
+  for (let i = 0; i < 6; i++) {
+    const offset = (t * 40 + i * 30) % 120 - 60;
+    auraCtx.beginPath();
+    auraCtx.moveTo(cx - 40, cy + offset);
+    auraCtx.bezierCurveTo(cx-20, cy+offset-15, cx+20, cy+offset+15, cx+40, cy+offset);
+    auraCtx.stroke();
+  }
+}
+
+// 오라: 달빛
+function drawMoonAura(cx, cy, color, t, intensity) {
+  // 달빛 잔상
+  for (let i = 0; i < 5; i++) {
+    const alpha = (0.1 + i * 0.04) * intensity;
+    const offset = i * 6;
+    auraCtx.fillStyle = `rgba(200,210,255,${alpha})`;
+    auraCtx.fillRect(cx - 2 - offset, cy - 80 + offset, 4, 160 - offset*2);
+  }
+}
+
+// 오라: 태양
+function drawSolarAura(cx, cy, color, t, intensity) {
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2 + t * 0.3;
+    const len = 20 + Math.sin(t * 2 + i) * 8;
+    auraCtx.strokeStyle = hexAlpha('#ffdd00', 0.5 * intensity);
+    auraCtx.lineWidth = 1.5;
+    auraCtx.beginPath();
+    auraCtx.moveTo(cx + Math.cos(angle)*30, cy + Math.sin(angle)*40);
+    auraCtx.lineTo(cx + Math.cos(angle)*(30+len), cy + Math.sin(angle)*(40+len));
+    auraCtx.stroke();
+  }
+}
+
+// 오라: 마신 (악마)
+function drawDemonicAura(cx, cy, color, t, intensity) {
+  // 붉은 파동
+  for (let r = 10; r < 70; r += 12) {
+    const phase = (r - t * 30) % 70;
+    const alpha = Math.max(0, (1 - phase/70)) * 0.3 * intensity;
+    auraCtx.strokeStyle = `rgba(220,0,0,${alpha})`;
+    auraCtx.lineWidth = 2;
+    auraCtx.beginPath();
+    auraCtx.ellipse(cx, cy, r*0.6, r, 0, 0, Math.PI*2);
+    auraCtx.stroke();
+  }
+}
+
+// 오라: 별빛
+function drawStarlightAura(cx, cy, color, t, intensity) {
+  for (let i = 0; i < 20; i++) {
+    const angle = (i / 20) * Math.PI * 2 + t * 0.2;
+    const dist = 30 + Math.sin(t * 1.5 + i) * 20;
+    const px = cx + Math.cos(angle) * dist * 0.7;
+    const py = cy + Math.sin(angle) * dist;
+    const sz = 1 + Math.random() * 2;
+    const alpha = (0.3 + Math.random() * 0.5) * intensity;
+    auraCtx.fillStyle = `rgba(180,180,255,${alpha})`;
+    auraCtx.fillRect(px-sz/2, py-sz/2, sz, sz);
+  }
+}
+
+// 오라: 시간 왜곡
+function drawChronoAura(cx, cy, color, t, intensity) {
+  auraCtx.save();
+  auraCtx.translate(cx, cy);
+  auraCtx.strokeStyle = hexAlpha('#00ffcc', 0.3 * intensity);
+  auraCtx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) {
+    const angle = t * (i + 1) * 0.5;
+    const rx = 30 + i * 10;
+    const ry = 55 + i * 10;
+    auraCtx.beginPath();
+    auraCtx.ellipse(0, 0, rx, ry, angle, 0, Math.PI*2);
+    auraCtx.stroke();
+  }
+  auraCtx.restore();
+}
+
+// 오라: 종말
+function drawDoomAura(cx, cy, color, t, intensity) {
+  // 화면 흔들림 느낌의 적색 파동
+  for (let r = 0; r < 80; r += 6) {
+    const phase = (r + t * 50) % 80;
+    const alpha = (1 - phase/80) * 0.4 * intensity;
+    auraCtx.strokeStyle = `rgba(255,${Math.floor(Math.random()*40)},0,${alpha})`;
+    auraCtx.lineWidth = 2;
+    auraCtx.beginPath();
+    auraCtx.ellipse(cx, cy, r*0.7, r, 0, 0, Math.PI*2);
+    auraCtx.stroke();
+  }
+  // 균열 효과
+  if (Math.floor(t * 4) % 2 === 0) {
+    auraCtx.strokeStyle = hexAlpha('#ff4400', 0.8 * intensity);
+    auraCtx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      const startAngle = Math.random() * Math.PI * 2;
+      const sx = cx + Math.cos(startAngle) * 20;
+      const sy = cy + Math.sin(startAngle) * 30;
+      auraCtx.beginPath();
+      auraCtx.moveTo(sx, sy);
+      auraCtx.lineTo(sx + (Math.random()-0.5)*30, sy + (Math.random()-0.5)*30);
+      auraCtx.stroke();
+    }
+  }
+}
+
+// hex color → rgba string 헬퍼
+function hexAlpha(hex, alpha) {
+  if (!hex || hex[0] !== '#') return `rgba(128,128,128,${alpha})`;
+  const r = parseInt(hex.slice(1,3),16)||0;
+  const g = parseInt(hex.slice(3,5),16)||0;
+  const b = parseInt(hex.slice(5,7),16)||0;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/* ============================================================
+   7. 배경 파티클 시스템
+   ============================================================ */
+const bgCanvas = document.getElementById('bg-canvas');
+const bgCtx = bgCanvas.getContext('2d');
+const bgParticles = [];
+
+function initBgCanvas() {
+  bgCanvas.width = window.innerWidth;
+  bgCanvas.height = window.innerHeight;
+  // 불씨 파티클 초기화
+  for (let i = 0; i < 40; i++) {
+    bgParticles.push(newBgParticle());
+  }
+  animateBg();
+}
+
+function newBgParticle() {
+  return {
+    x: Math.random() * bgCanvas.width,
+    y: bgCanvas.height + Math.random() * 100,
+    vx: (Math.random() - 0.5) * 0.5,
+    vy: -(0.3 + Math.random() * 0.8),
+    life: Math.random(),
+    maxLife: 0.5 + Math.random() * 0.5,
+    size: 1 + Math.random() * 2,
+    color: Math.random() < 0.5 ? '#ff6622' : '#ffaa44',
+  };
+}
+
+function animateBg() {
+  bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+  for (let i = bgParticles.length - 1; i >= 0; i--) {
+    const p = bgParticles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life += 0.005;
+    if (p.life >= p.maxLife) {
+      bgParticles[i] = newBgParticle();
+      continue;
+    }
+    const alpha = Math.sin((p.life / p.maxLife) * Math.PI) * 0.4;
+    bgCtx.fillStyle = p.color.replace(')', `,${alpha})`).replace('rgb', 'rgba');
+    // hex to rgba
+    const hex = p.color;
+    const r2 = parseInt(hex.slice(1,3),16);
+    const g2 = parseInt(hex.slice(3,5),16);
+    const b2 = parseInt(hex.slice(5,7),16);
+    bgCtx.fillStyle = `rgba(${r2},${g2},${b2},${alpha})`;
+    bgCtx.fillRect(p.x, p.y, p.size, p.size);
+  }
+  requestAnimationFrame(animateBg);
+}
+
+window.addEventListener('resize', () => {
+  bgCanvas.width = window.innerWidth;
+  bgCanvas.height = window.innerHeight;
+});
+
+/* ============================================================
+   8. 강화 효과 파티클
+   ============================================================ */
+const particleCanvas = document.getElementById('particle-canvas');
+const particleCtx = particleCanvas.getContext('2d');
+particleCanvas.width = window.innerWidth;
+particleCanvas.height = window.innerHeight;
+window.addEventListener('resize', () => {
+  particleCanvas.width = window.innerWidth;
+  particleCanvas.height = window.innerHeight;
+});
+
+const effectParticles = [];
+let particleAnimId = null;
+
+function spawnParticles(x, y, count, colors, speed, size) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = speed * (0.5 + Math.random());
+    effectParticles.push({
+      x, y,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd - 2,
+      life: 1,
+      decay: 0.02 + Math.random() * 0.04,
+      size: size * (0.5 + Math.random()),
+      color: colors[Math.floor(Math.random() * colors.length)],
+    });
+  }
+  if (!particleAnimId) animateParticles();
+}
+
+function animateParticles() {
+  particleCtx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+  for (let i = effectParticles.length - 1; i >= 0; i--) {
+    const p = effectParticles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.1; // 중력
+    p.life -= p.decay;
+    if (p.life <= 0) { effectParticles.splice(i, 1); continue; }
+    const hex = p.color;
+    const r2 = parseInt(hex.slice(1,3),16)||200;
+    const g2 = parseInt(hex.slice(3,5),16)||200;
+    const b2 = parseInt(hex.slice(5,7),16)||200;
+    particleCtx.fillStyle = `rgba(${r2},${g2},${b2},${p.life})`;
+    particleCtx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
+  }
+  if (effectParticles.length > 0) {
+    particleAnimId = requestAnimationFrame(animateParticles);
+  } else {
+    particleAnimId = null;
+  }
+}
+
+// 화면 중앙 좌표 구하기
+function getWeaponCenter() {
+  const wrap = document.getElementById('weapon-canvas-wrap');
+  const rect = wrap.getBoundingClientRect();
+  return { x: rect.left + rect.width/2, y: rect.top + rect.height/2 };
+}
+
+/* ============================================================
+   9. 강화 시스템
+   ============================================================ */
+
+// 강화 비용 계산
+function calcEnhanceCost(enhance, atk) {
+  return Math.round((enhance + 1) ** 2 * 120 + atk * 40);
+}
+
+// 판매 가격 계산
+function calcSellPrice(weapon) {
+  const wd = WEAPONS[weapon.weaponId];
+  return Math.round(wd.basePrice * (1 + weapon.enhance ** 2 * 0.25));
+}
+
+// 강화 중인지 여부 플래그
+let isEnhancing = false;
+let isHunting = false;
+
+// 강화 실행
+async function doEnhance() {
+  if (isEnhancing || isHunting) return;
+  if (!GameState.weapon) return;
+
+  const w = GameState.weapon;
+  const wd = WEAPONS[w.weaponId];
+  if (w.enhance >= 20) { addLog('이미 최대 강화 수치입니다!', 'info'); return; }
+
+  const cost = calcEnhanceCost(w.enhance, wd.atk);
+  if (GameState.gold < cost) {
+    addLog(`골드가 부족합니다! (필요: ${fmtGold(cost)}G)`, 'fail');
+    return;
+  }
+
+  playSound('click');
+  isEnhancing = true;
+  setButtonsDisabled(true);
+
+  // 골드 차감
+  GameState.gold -= cost;
+  GameState.totalEnhance++;
+  updateHUD();
+
+  // 강화 진행 오버레이 표시
+  showEnhanceOverlay();
+  playSound('enhanceStart');
+
+  // 1~1.5초 대기 + 프로그레스바
+  await enhanceDelay();
+
+  // 결과 계산
+  const rate = ENHANCE_RATES[w.enhance];
+  const rand = Math.random();
+  let result;
+
+  if (rand < rate.success) {
+    result = 'success';
+  } else {
+    // 실패
+    if (rate.failResult === 'none') {
+      result = 'success'; // 이 단계는 실패 없음 (100%)
+    } else if (rate.failResult === 'down') {
+      result = 'down';
+    } else if (rate.failResult === 'downOrDestroy') {
+      result = Math.random() < 0.5 ? 'down' : 'destroy';
+    } else {
+      result = 'destroy';
+    }
+  }
+
+  // 파괴 시 보호권 체크
+  if (result === 'destroy' && GameState.protectCount > 0) {
+    GameState.protectCount--;
+    result = 'protected';
+  }
+
+  hideEnhanceOverlay();
+
+  // 결과 처리
+  await handleEnhanceResult(result, w, wd);
+
+  saveGame();
+  updateWeaponDisplay();
+  updateHUD();
+  updateButtons();
+  isEnhancing = false;
+  setButtonsDisabled(false);
+}
+
+function showEnhanceOverlay() {
+  const overlay = document.getElementById('enhance-overlay');
+  const bar = document.getElementById('enhance-bar');
+  const text = document.getElementById('enhance-status-text');
+  overlay.classList.add('active');
+  bar.style.width = '0%';
+  text.textContent = '강화 중...';
+}
+
+function hideEnhanceOverlay() {
+  document.getElementById('enhance-overlay').classList.remove('active');
+}
+
+function enhanceDelay() {
+  return new Promise(resolve => {
+    const bar = document.getElementById('enhance-bar');
+    const text = document.getElementById('enhance-status-text');
+    const duration = 1000 + Math.random() * 500;
+    const messages = ['강화 중...', '불꽃을 가두는 중...', '마력을 주입하는 중...', '정수를 집중하는 중...'];
+    let msgIdx = 0;
+    const msgTimer = setInterval(() => {
+      msgIdx = (msgIdx + 1) % messages.length;
+      text.textContent = messages[msgIdx];
+    }, 300);
+
+    let start = null;
+    function step(ts) {
+      if (!start) start = ts;
+      const progress = Math.min((ts - start) / duration, 1);
+      bar.style.width = (progress * 100) + '%';
+      if (progress < 1) requestAnimationFrame(step);
+      else { clearInterval(msgTimer); resolve(); }
+    }
+    requestAnimationFrame(step);
+  });
+}
+
+async function handleEnhanceResult(result, w, wd) {
+  const center = getWeaponCenter();
+
+  if (result === 'success') {
+    w.enhance++;
+    if (w.enhance > GameState.bestEnhance) GameState.bestEnhance = w.enhance;
+    playSound('success');
+    flashScreen('#40ff80', 0.5);
+    shakeScreen('light');
+    spawnParticles(center.x, center.y, 60, ['#40ff80','#80ffaa','#ffffff','#ffff40'], 8, 6);
+    addLog(`✨ 강화 성공! ${wd.name} +${w.enhance-1} → +${w.enhance}`, 'success');
+    await showPopup('🎉 강화 성공!', `${wd.name}이(가) +${w.enhance}이(가) 되었습니다!\n공격력: ${wd.atk + w.enhance * Math.ceil(wd.atk * 0.15)}`, '#40ff80');
+  } else if (result === 'down') {
+    w.enhance = Math.max(0, w.enhance - 1);
+    playSound('fail');
+    flashScreen('#ff4040', 0.5);
+    shakeScreen('medium');
+    spawnParticles(center.x, center.y, 30, ['#ff4040','#ff8040','#ffaa40'], 5, 4);
+    addLog(`💢 강화 실패! ${wd.name} +${w.enhance+1} → +${w.enhance} (하락)`, 'fail');
+  } else if (result === 'destroy') {
+    playSound('destroy');
+    flashScreen('#ff0000', 0.8);
+    shakeScreen('heavy');
+    spawnParticles(center.x, center.y, 100, ['#ff0000','#ff4400','#ff8800','#ffcc00','#888888'], 12, 8);
+    addLog(`💥 무기 파괴! ${wd.name} +${w.enhance} 가 산산조각 났습니다!`, 'destroy');
+    await showPopup('💀 무기가 파괴되었습니다', `${wd.name} +${w.enhance}이(가) 부서졌습니다...\n더 강한 무기를 뽑아 다시 도전하세요!`, '#ff2244');
+    GameState.weapon = null;
+  } else if (result === 'protected') {
+    w.enhance = Math.max(0, w.enhance - 1);
+    playSound('protect');
+    flashScreen('#40ddff', 0.6);
+    shakeScreen('medium');
+    spawnParticles(center.x, center.y, 50, ['#40ddff','#88ffff','#ffffff'], 8, 5);
+    addLog(`🛡 보호권 발동! ${wd.name} 파괴를 막았습니다. (강화 수치 1 하락) 남은 보호권: ${GameState.protectCount}개`, 'info');
+  }
+}
+
+// 화면 플래시
+function flashScreen(color, intensity) {
+  const el = document.getElementById('flash-overlay');
+  el.style.background = color;
+  el.style.opacity = intensity;
+  setTimeout(() => {
+    el.style.transition = 'opacity 0.4s';
+    el.style.opacity = 0;
+    setTimeout(() => { el.style.transition = ''; }, 500);
+  }, 80);
+}
+
+// 화면 흔들림
+function shakeScreen(level) {
+  const root = document.getElementById('game-root');
+  root.classList.remove('shake', 'shake-heavy');
+  void root.offsetWidth;
+  if (level === 'heavy') root.classList.add('shake-heavy');
+  else root.classList.add('shake');
+  setTimeout(() => root.classList.remove('shake', 'shake-heavy'), 600);
+}
+
+// 팝업 표시
+function showPopup(title, body, color) {
+  return new Promise(resolve => {
+    const popup = document.getElementById('result-popup');
+    const titleEl = document.getElementById('result-title');
+    const bodyEl = document.getElementById('result-body');
+    const closeBtn = document.getElementById('result-close');
+    titleEl.textContent = title;
+    titleEl.style.color = color || '#ffffff';
+    popup.style.borderColor = color || '#ffffff';
+    bodyEl.style.whiteSpace = 'pre-line';
+    bodyEl.textContent = body;
+    popup.classList.add('show');
+    closeBtn.onclick = () => { popup.classList.remove('show'); resolve(); };
+  });
+}
+
+function closeResult() {
+  document.getElementById('result-popup').classList.remove('show');
+}
+
+/* ============================================================
+   10. 무기 뽑기 시스템
+   ============================================================ */
+async function doGacha() {
+  if (isEnhancing || isHunting) return;
+  const cost = 1000;
+  if (GameState.gold < cost) {
+    addLog('골드가 부족합니다! (필요: 1,000G)', 'fail');
+    playSound('fail');
+    return;
+  }
+  playSound('gacha');
+  GameState.gold -= cost;
+  GameState.totalGacha++;
+
+  // 희귀도 결정
+  const rnd = Math.random();
+  let acc = 0;
+  let rarity = 'common';
+  for (const r of RARITY_RATES) {
+    acc += r.prob;
+    if (rnd < acc) { rarity = r.rarity; break; }
+  }
+
+  // 해당 희귀도의 무기 목록
+  const pool = WEAPONS.filter(w => w.rarity.toLowerCase() === rarity);
+  const wd = pool[Math.floor(Math.random() * pool.length)];
+
+  // 시작 강화 수치 결정
+  const r2 = Math.random();
+  let acc2 = 0, startEnhance = 0;
+  for (const e of GACHA_ENHANCE_RATES) {
+    acc2 += e.prob;
+    if (r2 < acc2) { startEnhance = e.level; break; }
+  }
+
+  GameState.weapon = { weaponId: wd.id, enhance: startEnhance };
+  if (startEnhance > GameState.bestEnhance) GameState.bestEnhance = startEnhance;
+
+  const rarityColor = RARITY_COLORS[rarity];
+  const costDisp = calcEnhanceCost(startEnhance, wd.atk);
+  addLog(
+    `🎲 [${RARITY_NAMES[rarity]}] ${wd.name} +${startEnhance} 획득! (뽑기 #${GameState.totalGacha})`,
+    startEnhance >= 7 ? 'success' : 'gold'
+  );
+
+  // 레전더리 이상이면 특별 연출
+  if (rarity === 'legendary' || rarity === 'mythic') {
+    const center = getWeaponCenter();
+    flashScreen(rarityColor, 0.6);
+    spawnParticles(center.x, center.y, 80,
+      [rarityColor, '#ffffff', '#ffffaa'], 10, 6);
+  }
+
+  saveGame();
+  updateWeaponDisplay();
+  updateHUD();
+  updateButtons();
+  playSound('goldGet');
+}
+
+/* ============================================================
+   11. 판매 시스템
+   ============================================================ */
+async function doSell() {
+  if (isEnhancing || isHunting) return;
+  if (!GameState.weapon) return;
+
+  const w = GameState.weapon;
+  const wd = WEAPONS[w.weaponId];
+  const sellPrice = calcSellPrice(w);
+
+  // 고강화 무기면 확인
+  if (w.enhance >= 10) {
+    const ok = confirm(`${wd.name} +${w.enhance}을(를) ${fmtGold(sellPrice)}G에 판매하시겠습니까?\n이 무기는 상당한 가치를 가지고 있습니다!`);
+    if (!ok) return;
+  }
+
+  playSound('sell');
+  GameState.gold += sellPrice;
+  addLog(`💵 ${wd.name} +${w.enhance} 판매 완료! +${fmtGold(sellPrice)}G`, 'gold');
+  GameState.weapon = null;
+
+  const center = getWeaponCenter();
+  spawnParticles(center.x, center.y, 40, ['#ffdd00','#ffaa00','#ffff88'], 6, 4);
+  flashScreen('#ffdd00', 0.3);
+
+  saveGame();
+  updateWeaponDisplay();
+  updateHUD();
+  updateButtons();
+}
+
+/* ============================================================
+   12. 보호권 구매
+   ============================================================ */
+function buyProtect() {
+  if (isEnhancing || isHunting) return;
+  const cost = 12000;
+  if (GameState.gold < cost) {
+    addLog('골드가 부족합니다! (필요: 12,000G)', 'fail');
+    playSound('fail');
+    return;
+  }
+  GameState.gold -= cost;
+  GameState.protectCount++;
+  playSound('protect');
+  addLog(`🛡 강화 보호권 구매 완료! 보유: ${GameState.protectCount}개`, 'info');
+  saveGame();
+  updateHUD();
+  updateButtons();
+}
+
+/* ============================================================
+   13. 사냥 시스템
+   ============================================================ */
+const huntCanvas = document.getElementById('hunt-canvas');
+const huntCtx = huntCanvas.getContext('2d');
+const huntLogEl = document.getElementById('hunt-log');
+const huntRewardEl = document.getElementById('hunt-reward-display');
+const huntCloseBtn = document.getElementById('hunt-close');
+
+let huntAnimId = null;
+let huntData = null;
+
+async function doHunt() {
+  if (isEnhancing || isHunting) return;
+  isHunting = true;
+  setButtonsDisabled(true);
+
+  // 무기 강화 수치에 따른 몬스터 선택
+  const enhance = GameState.weapon ? GameState.weapon.enhance : 0;
+  const monsterTier = Math.min(9, Math.floor(enhance / 2));
+  const monsterIdx = Math.max(0, Math.min(9, monsterTier + Math.floor(Math.random() * 2)));
+  const monster = MONSTERS[monsterIdx];
+
+  playSound('huntStart');
+
+  // 사냥 오버레이 표시
+  const overlay = document.getElementById('hunt-overlay');
+  overlay.classList.add('active');
+  document.getElementById('hunt-title').textContent = `🗡 ${monster.name} 출현!`;
+  huntLogEl.innerHTML = '';
+  huntRewardEl.innerHTML = '';
+  huntCloseBtn.classList.remove('visible');
+
+  // 플레이어 스탯
+  const weaponAtk = GameState.weapon
+    ? WEAPONS[GameState.weapon.weaponId].atk + enhance * Math.ceil(WEAPONS[GameState.weapon.weaponId].atk * 0.15)
+    : 5 + enhance * 2;
+  const playerHp = 200 + enhance * 20;
+
+  huntData = {
+    monster: { ...monster, curHp: monster.hp },
+    player: { hp: playerHp, curHp: playerHp, atk: weaponAtk },
+    frame: 0,
+    phase: 'battle', // 'battle' | 'victory' | 'defeat'
+    logs: [],
+    rewards: null,
+    playerX: 80, monsterX: 360,
+    playerShake: 0, monsterShake: 0,
+    hitEffect: null,
+  };
+
+  // 전투 시뮬레이션 실행
+  await runHuntBattle();
+}
+
+async function runHuntBattle() {
+  const hd = huntData;
+  return new Promise(resolve => {
+    let turn = 0;
+    let done = false;
+
+    function addHuntLog(msg) {
+      huntLogEl.innerHTML += `<div>${msg}</div>`;
+      huntLogEl.scrollTop = huntLogEl.scrollHeight;
+    }
+
+    function tick() {
+      if (done) return;
+      turn++;
+      hd.frame++;
+
+      drawHuntScene(hd);
+
+      if (turn % 30 === 0) { // 약 0.5초마다 한 턴
+        // 플레이어 공격
+        const playerDmg = Math.floor(hd.player.atk * (0.8 + Math.random() * 0.4));
+        hd.monster.curHp -= playerDmg;
+        hd.monsterShake = 8;
+        hd.hitEffect = { x: hd.monsterX, y: 80, color: '#ffff40', text: `-${playerDmg}` };
+        addHuntLog(`⚔ 플레이어의 공격! ${hd.monster.name}에게 ${playerDmg} 데미지!`);
+
+        if (hd.monster.curHp <= 0) {
+          hd.monster.curHp = 0;
+          hd.phase = 'victory';
+          done = true;
+          setTimeout(() => { onHuntVictory(hd.monster); resolve(); }, 300);
+          return;
+        }
+
+        // 몬스터 공격
+        const monsterDmg = Math.max(1, Math.floor(hd.monster.atk * (0.8 + Math.random() * 0.4) - hd.player.atk * 0.1));
+        hd.player.curHp -= monsterDmg;
+        hd.playerShake = 8;
+        hd.hitEffect = { x: hd.playerX, y: 80, color: '#ff4040', text: `-${monsterDmg}` };
+        addHuntLog(`💢 ${hd.monster.name}의 반격! 플레이어에게 ${monsterDmg} 데미지!`);
+
+        if (hd.player.curHp <= 0) {
+          hd.player.curHp = 0;
+          hd.phase = 'defeat';
+          done = true;
+          setTimeout(() => { onHuntDefeat(hd.monster); resolve(); }, 300);
+          return;
+        }
+      }
+
+      // 히트 이펙트 감소
+      if (hd.monsterShake > 0) hd.monsterShake--;
+      if (hd.playerShake > 0) hd.playerShake--;
+
+      huntAnimId = requestAnimationFrame(tick);
+    }
+    huntAnimId = requestAnimationFrame(tick);
+  });
+}
+
+function drawHuntScene(hd) {
+  const cw = huntCanvas.width, ch = huntCanvas.height;
+  huntCtx.clearRect(0, 0, cw, ch);
+
+  // 배경 그리기
+  const bgGrd = huntCtx.createLinearGradient(0, 0, 0, ch);
+  bgGrd.addColorStop(0, '#0a0a14');
+  bgGrd.addColorStop(1, '#1a1420');
+  huntCtx.fillStyle = bgGrd;
+  huntCtx.fillRect(0, 0, cw, ch);
+
+  // 바닥 라인
+  huntCtx.strokeStyle = '#333344';
+  huntCtx.lineWidth = 1;
+  huntCtx.beginPath();
+  huntCtx.moveTo(0, 160); huntCtx.lineTo(cw, 160);
+  huntCtx.stroke();
+
+  // 플레이어 그리기 (간단한 픽셀아트)
+  const px = hd.playerX + (hd.playerShake > 0 ? (Math.random()-0.5)*8 : 0);
+  drawPixelPlayer(px, 100);
+
+  // 몬스터 그리기
+  const mx = hd.monsterX + (hd.monsterShake > 0 ? (Math.random()-0.5)*8 : 0);
+  drawPixelMonster(mx, 100, hd.monster);
+
+  // HP 바
+  drawHpBar(60, 175, 120, 12, hd.player.curHp / hd.player.hp, '#40dd80', '용사');
+  drawHpBar(280, 175, 120, 12, Math.max(0, hd.monster.curHp / hd.monster.hp), '#dd4040', hd.monster.name);
+
+  // 히트 텍스트
+  if (hd.hitEffect) {
+    huntCtx.fillStyle = hd.hitEffect.color;
+    huntCtx.font = 'bold 14px Courier New';
+    huntCtx.fillText(hd.hitEffect.text, hd.hitEffect.x - 15, hd.hitEffect.y - 20);
+    hd.hitEffect = null;
+  }
+
+  // 배틀 상태 텍스트
+  huntCtx.fillStyle = '#666677';
+  huntCtx.font = '10px Courier New';
+  huntCtx.textAlign = 'center';
+  huntCtx.fillText(`HP: ${Math.max(0,hd.player.curHp)}/${hd.player.hp}`, 120, 200);
+  huntCtx.fillText(`HP: ${Math.max(0,hd.monster.curHp)}/${hd.monster.hp}`, 340, 200);
+  huntCtx.textAlign = 'left';
+}
+
+function drawHpBar(x, y, w, h, ratio, color, label) {
+  huntCtx.fillStyle = '#222233';
+  huntCtx.fillRect(x, y, w, h);
+  huntCtx.fillStyle = color;
+  huntCtx.fillRect(x, y, Math.floor(w * Math.min(1, Math.max(0, ratio))), h);
+  huntCtx.strokeStyle = '#444455';
+  huntCtx.lineWidth = 1;
+  huntCtx.strokeRect(x, y, w, h);
+  huntCtx.fillStyle = '#aaaaaa';
+  huntCtx.font = '9px Courier New';
+  huntCtx.fillText(label, x, y - 2);
+}
+
+// 플레이어 픽셀 캐릭터
+function drawPixelPlayer(cx, cy) {
+  const p = 6;
+  const colors = { head: '#ffe0aa', body: '#4466aa', sword: '#cccccc', leg: '#333366' };
+  // 머리
+  huntCtx.fillStyle = colors.head;
+  huntCtx.fillRect(cx-p, cy-p*4, p*2, p*2);
+  // 몸
+  huntCtx.fillStyle = colors.body;
+  huntCtx.fillRect(cx-p*1.5, cy-p*2, p*3, p*3);
+  // 검 (오른쪽에)
+  huntCtx.fillStyle = colors.sword;
+  huntCtx.fillRect(cx+p, cy-p*4, p/2, p*5);
+  // 다리
+  huntCtx.fillStyle = colors.leg;
+  huntCtx.fillRect(cx-p, cy+p, p-1, p*2);
+  huntCtx.fillRect(cx+1, cy+p, p-1, p*2);
+}
+
+// 몬스터 픽셀 캐릭터 (스타일별)
+function drawPixelMonster(cx, cy, monster) {
+  const p = 7;
+  const c = monster.color;
+  const style = monster.style;
+  huntCtx.fillStyle = c;
+
+  switch(style) {
+    case 'slime':
+      // 동그란 슬라임
+      huntCtx.beginPath();
+      huntCtx.ellipse(cx, cy, p*2.5, p*2, 0, 0, Math.PI*2);
+      huntCtx.fill();
+      huntCtx.fillStyle = '#fff'; huntCtx.fillRect(cx-5,cy-4,3,3);
+      huntCtx.fillRect(cx+2,cy-4,3,3);
+      huntCtx.fillStyle = '#000'; huntCtx.fillRect(cx-4,cy-3,2,2);
+      huntCtx.fillRect(cx+3,cy-3,2,2);
+      break;
+    case 'goblin':
+      huntCtx.fillRect(cx-p,cy-p*4,p*2,p*2); // 머리
+      huntCtx.fillRect(cx-p*1.5,cy-p*2,p*3,p*3); // 몸
+      huntCtx.fillStyle='#886644';
+      huntCtx.fillRect(cx-p*2,cy-p*3,p,p*3); // 팔
+      huntCtx.fillRect(cx+p,cy-p*3,p,p*3);
+      huntCtx.fillStyle=c;
+      huntCtx.fillRect(cx-p,cy+p,p-1,p*2); // 다리
+      huntCtx.fillRect(cx+1,cy+p,p-1,p*2);
+      // 눈
+      huntCtx.fillStyle='#ff4444';
+      huntCtx.fillRect(cx-5,cy-p*3-2,3,3);
+      huntCtx.fillRect(cx+2,cy-p*3-2,3,3);
+      break;
+    case 'skeleton':
+      huntCtx.fillRect(cx-p+2,cy-p*4,p*2-4,p*2); // 두개골
+      huntCtx.fillStyle='#aaaaaa';
+      for(let i=0;i<4;i++) huntCtx.fillRect(cx-p*1.5,cy-p*2+i*p*0.7,p*3,p*0.5);
+      huntCtx.fillStyle=c;
+      huntCtx.fillRect(cx-p*0.5,cy+p,p*0.5,p*2);
+      huntCtx.fillRect(cx+1,cy+p,p*0.5,p*2);
+      break;
+    default:
+      // 기본 몬스터
+      huntCtx.fillRect(cx-p*1.5,cy-p*4,p*3,p*2); // 머리
+      huntCtx.fillRect(cx-p*2,cy-p*2,p*4,p*3); // 몸
+      huntCtx.fillStyle=brightenColor(c,0.6);
+      huntCtx.fillRect(cx-p*3,cy-p*2,p,p*4); // 팔
+      huntCtx.fillRect(cx+p*2,cy-p*2,p,p*4);
+      huntCtx.fillStyle=c;
+      huntCtx.fillRect(cx-p,cy+p,p-1,p*2);
+      huntCtx.fillRect(cx+1,cy+p,p-1,p*2);
+      // 눈
+      huntCtx.fillStyle='#ff0000';
+      huntCtx.fillRect(cx-6,cy-p*3,4,4);
+      huntCtx.fillRect(cx+2,cy-p*3,4,4);
+      break;
+  }
+}
+
+async function onHuntVictory(monster) {
+  if (huntAnimId) { cancelAnimationFrame(huntAnimId); huntAnimId = null; }
+
+  // 보상 계산
+  const enhance = GameState.weapon ? GameState.weapon.enhance : 0;
+  const bonusMult = 1 + enhance * 0.1;
+  const baseGold = monster.gold[0] + Math.floor(Math.random() * (monster.gold[1] - monster.gold[0]));
+  const totalGold = Math.floor(baseGold * bonusMult);
+
+  // 드랍 계산
+  let dropMsg = '';
+  const dropChance = monster.dropChance * (1 + enhance * 0.05);
+  const drops = [];
+
+  if (Math.random() < dropChance) {
+    // 무기 드랍
+    const rarityRoll = Math.random();
+    let dropRarity = 'common';
+    if (rarityRoll < 0.03 * (1 + enhance * 0.02)) dropRarity = 'mythic';
+    else if (rarityRoll < 0.09 * (1 + enhance * 0.02)) dropRarity = 'legendary';
+    else if (rarityRoll < 0.18) dropRarity = 'epic';
+    else if (rarityRoll < 0.40) dropRarity = 'rare';
+    const pool = WEAPONS.filter(w => w.rarity.toLowerCase() === dropRarity);
+    const dropped = pool[Math.floor(Math.random() * pool.length)];
+    drops.push(`🗡 [${RARITY_NAMES[dropRarity]}] ${dropped.name} 드랍!`);
+    dropMsg += `무기 드랍: ${dropped.name}\n`;
+    // 드랍 무기 자동 획득 (현재 무기가 없으면)
+    if (!GameState.weapon) {
+      GameState.weapon = { weaponId: dropped.id, enhance: 0 };
+      drops.push('(인벤토리가 비어있어 자동 장착됨)');
+    }
+  }
+
+  // 보호권 드랍
+  if (Math.random() < 0.05 * (1 + enhance * 0.02)) {
+    GameState.protectCount++;
+    drops.push('🛡 강화 보호권 획득!');
+  }
+
+  GameState.gold += totalGold;
+  playSound('goldGet');
+
+  addLog(`🏆 ${monster.name} 사냥 성공! +${fmtGold(totalGold)}G 획득`, 'hunt');
+  drops.forEach(d => addLog(d, 'gold'));
+
+  huntRewardEl.innerHTML = `
+    <div style="color:#ffdd44;font-size:16px;font-weight:bold;">🏆 승리!</div>
+    <div style="color:#40dd80;margin-top:8px;">+${fmtGold(totalGold)}G 획득</div>
+    ${drops.map(d=>`<div style="color:#88aaff;font-size:12px;">${d}</div>`).join('')}
+  `;
+
+  huntCloseBtn.classList.add('visible');
+  saveGame();
+}
+
+async function onHuntDefeat(monster) {
+  if (huntAnimId) { cancelAnimationFrame(huntAnimId); huntAnimId = null; }
+
+  // 패배시 소량 골드
+  const consolation = Math.floor(Math.random() * 100 + 50);
+  GameState.gold += consolation;
+
+  addLog(`💀 ${monster.name}에게 패배... 위로금 ${consolation}G 획득`, 'fail');
+  huntRewardEl.innerHTML = `
+    <div style="color:#ff4444;font-size:16px;font-weight:bold;">💀 패배...</div>
+    <div style="color:#aaaaaa;margin-top:8px;">위로금 +${consolation}G</div>
+    <div style="color:#666677;font-size:11px;">더 강한 무기로 다시 도전하세요!</div>
+  `;
+
+  huntCloseBtn.classList.add('visible');
+  saveGame();
+}
+
+function closeHunt() {
+  if (huntAnimId) { cancelAnimationFrame(huntAnimId); huntAnimId = null; }
+  document.getElementById('hunt-overlay').classList.remove('active');
+  isHunting = false;
+  setButtonsDisabled(false);
+  updateWeaponDisplay();
+  updateHUD();
+  updateButtons();
+}
+
+/* ============================================================
+   14. UI 업데이트 함수들
+   ============================================================ */
+
+// 골드 포맷 (콤마 추가)
+function fmtGold(n) {
+  return Math.floor(n).toLocaleString('ko-KR');
+}
+
+// HUD 업데이트
+function updateHUD() {
+  document.getElementById('hud-gold').textContent = fmtGold(GameState.gold);
+  document.getElementById('hud-best').textContent = '+' + GameState.bestEnhance;
+  document.getElementById('hud-protect').textContent = GameState.protectCount;
+
+  // 보호권 뱃지
+  const badge = document.getElementById('protect-count-badge');
+  if (GameState.protectCount > 0) {
+    badge.textContent = GameState.protectCount;
+    badge.style.display = 'block';
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
+// 무기 표시 업데이트
+function updateWeaponDisplay() {
+  const noWeaponMsg = document.getElementById('no-weapon-msg');
+  const weaponInfoEl = document.getElementById('weapon-info');
+  const card = document.getElementById('weapon-card');
+
+  stopAura();
+
+  if (!GameState.weapon) {
+    noWeaponMsg.style.display = 'flex';
+    weaponInfoEl.style.display = 'none';
+    weaponCtx.clearRect(0, 0, 120, 200);
+    card.className = 'rarity-common';
+    document.getElementById('weapon-rarity-badge').textContent = '-';
+    document.getElementById('weapon-rarity-badge').style.color = '#666';
+    document.getElementById('weapon-enhance-badge').textContent = '';
+    return;
+  }
+
+  const w = GameState.weapon;
+  const wd = WEAPONS[w.weaponId];
+  const rarity = wd.rarity.toLowerCase();
+  const sellPrice = calcSellPrice(w);
+  const enhancedAtk = wd.atk + w.enhance * Math.ceil(wd.atk * 0.15);
+  const enhanceCost = w.enhance < 20 ? calcEnhanceCost(w.enhance, wd.atk) : 0;
+
+  // 카드 업데이트
+  card.className = `rarity-${rarity}`;
+  const rarityBadge = document.getElementById('weapon-rarity-badge');
+  rarityBadge.textContent = RARITY_NAMES[rarity];
+  rarityBadge.style.color = RARITY_COLORS[rarity];
+
+  const enhBadge = document.getElementById('weapon-enhance-badge');
+  enhBadge.textContent = w.enhance > 0 ? `+${w.enhance}` : '';
+  enhBadge.style.color = getEnhanceColor(w.enhance);
+  enhBadge.style.textShadow = `0 0 8px ${getEnhanceColor(w.enhance)}`;
+
+  // 무기 정보
+  noWeaponMsg.style.display = 'none';
+  weaponInfoEl.style.display = 'block';
+  document.getElementById('weapon-name-display').textContent = wd.name;
+  document.getElementById('weapon-name-display').style.color = RARITY_COLORS[rarity];
+  document.getElementById('weapon-atk-display').textContent = `⚔ 공격력: ${enhancedAtk} (기본 ${wd.atk})`;
+  document.getElementById('weapon-sell-display').textContent = `💰 판매가: ${fmtGold(sellPrice)}G`;
+
+  // 버튼 비용 업데이트
+  document.getElementById('enhance-cost-label').textContent =
+    w.enhance < 20 ? `${fmtGold(enhanceCost)}G` : '최대 강화';
+  document.getElementById('sell-price-label').textContent = `+${fmtGold(sellPrice)}G`;
+
+  // 무기 그리기
+  drawWeapon(wd, w.enhance);
+  startAura(wd, w.enhance);
+}
+
+// 강화 수치별 색상
+function getEnhanceColor(enhance) {
+  if (enhance <= 5) return '#ffffff';
+  if (enhance <= 9) return '#4488ff';
+  if (enhance <= 14) return '#aa44ff';
+  if (enhance <= 19) return '#ffaa00';
+  return '#ff2244';
+}
+
+// 버튼 상태 업데이트
+function updateButtons() {
+  const hasWeapon = !!GameState.weapon;
+  const enhance = GameState.weapon?.enhance ?? 0;
+  const wd = hasWeapon ? WEAPONS[GameState.weapon.weaponId] : null;
+  const enhanceCost = hasWeapon && enhance < 20 ? calcEnhanceCost(enhance, wd.atk) : Infinity;
+
+  const btnEnhance = document.getElementById('btn-enhance');
+  const btnSell = document.getElementById('btn-sell');
+
+  btnEnhance.disabled = !hasWeapon || enhance >= 20 || GameState.gold < enhanceCost;
+  btnSell.disabled = !hasWeapon;
+}
+
+// 모든 버튼 비활성화/활성화
+function setButtonsDisabled(disabled) {
+  document.querySelectorAll('.game-btn').forEach(btn => {
+    btn.disabled = disabled;
+  });
+  if (!disabled) updateButtons();
+}
+
+/* ============================================================
+   15. 로그 시스템
+   ============================================================ */
+function addLog(msg, type) {
+  const list = document.getElementById('log-list');
+  const entry = document.createElement('div');
+  entry.className = `log-entry log-${type}`;
+  const now = new Date();
+  const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  entry.innerHTML = `${msg}<div class="log-time">${timeStr}</div>`;
+  list.prepend(entry); // 최신 로그를 위에
+
+  // 로그 최대 100개
+  while (list.children.length > 100) {
+    list.removeChild(list.lastChild);
+  }
+}
+
+/* ============================================================
+   16. 초기화 & 이벤트
+   ============================================================ */
+
+function init() {
+  // 저장 데이터 불러오기
+  loadGame();
+
+  // 배경 파티클 초기화
+  initBgCanvas();
+
+  // 사운드 버튼 상태
+  document.getElementById('hud-sound-btn').textContent = GameState.soundOn ? '🔊 ON' : '🔇 OFF';
+
+  // 초기 UI
+  updateHUD();
+  updateWeaponDisplay();
+  updateButtons();
+
+  // 시작 로그
+  addLog('🔨 대장간에 오신 것을 환영합니다!', 'info');
+  addLog('💡 무기 뽑기로 시작해보세요 (1,000G)', 'info');
+  if (GameState.totalGacha > 0) {
+    addLog(`📂 저장된 게임을 불러왔습니다. (뽑기 ${GameState.totalGacha}회)`, 'info');
+  }
+
+  // 주기적 자동 저장 (30초마다)
+  setInterval(saveGame, 30000);
+
+  // 주기적 버튼 상태 업데이트 (골드 부족 체크)
+  setInterval(updateButtons, 1000);
+}
+
+// 페이지 로드 완료 시 초기화
+window.addEventListener('DOMContentLoaded', init);
+
+// 페이지 종료 시 저장
+window.addEventListener('beforeunload', saveGame);
+
+/* ============================================================
+   17. 키보드 단축키
+   ============================================================ */
+window.addEventListener('keydown', e => {
+  if (isEnhancing || isHunting) return;
+  switch(e.key) {
+    case 'g': case 'G': doGacha(); break;
+    case 'e': case 'E': if (!document.getElementById('btn-enhance').disabled) doEnhance(); break;
+    case 's': case 'S': if (!document.getElementById('btn-sell').disabled) doSell(); break;
+    case 'h': case 'H': doHunt(); break;
+  }
+});
+
+</script>
+</body>
+</html>
